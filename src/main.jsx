@@ -29,7 +29,6 @@ const FORMSPREE = 'https://formspree.io/f/xjywjdnj';
 
 const LOGO = `${import.meta.env.BASE_URL}logo.jpg`; // BASE_URL keeps it working under the GitHub Pages sub-path
 const img = (id, w = 900) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=75`;
-const SAMPLE_VIDEO = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'; // TODO: replace with clinic reels
 
 const treatments = [
   { title: 'Orthodontics & Braces', tag: 'Beautifully aligned', desc: 'Transforming crooked, crowded and misaligned teeth into healthier, beautifully aligned smiles with personalised orthodontic treatment.', img: img('1468493858157-0da44aaf1d13') },
@@ -85,14 +84,10 @@ const GALLERY_SECTIONS = [
 const gSrc = (g, w) => typeof g === 'string' ? img(g, w) : g.src;
 const gAlt = g => typeof g === 'string' ? 'Dental treatment room' : g.alt;
 
-const reels = [
-  { img: '1607613009820-a29f7bb81c04', caption: 'Brushing right, the easy way 🪥', views: '12.4K' },
-  { img: '1600170311833-c2cf5280ce49', caption: 'Inside a digital smile scan ✨', views: '8.1K' },
-  { img: '1609840114035-3c981b782dfe', caption: 'Aligner day! Here’s what to expect', views: '15.7K' },
-  { img: '1468493858157-0da44aaf1d13', caption: 'Retainers, explained in 30 seconds', views: '6.3K' },
-  { img: '1606265752439-1f18756aa5fc', caption: 'What happens at a gentle check-up', views: '9.9K' },
-  { img: '1667133295315-820bb6481730', caption: 'Smile makeover reveal 😁', views: '21.2K' },
-];
+// Behold JSON feed of the clinic's Instagram (free plan: latest 6 posts, refreshed daily by Behold).
+const INSTA_FEED = 'https://feeds.behold.so/U4cMpL806i7VEPwfLT2s';
+const igCaption = p => (p.caption || '').replace(/#\S+/g, '').trim();
+const igVideo = p => p.mediaType === 'VIDEO' && p.mediaUrl; // Instagram withholds some reel videos (e.g. licensed music)
 
 const NAV = [['About', 'about'], ['Doctors', 'doctors'], ['Treatments', 'treatments'], ['Gallery', 'gallery'], ['Reviews', 'reviews'], ['Contact', 'contact']];
 const HOME = import.meta.env.BASE_URL;
@@ -391,44 +386,54 @@ function Reviews() {
 }
 
 function InstaFeed() {
-  const [playing, setPlaying] = useState(null);
+  const [feed, setFeed] = useState(null); // null = loading, false = failed
+  const [open, setOpen] = useState(null);
+  useEffect(() => { fetch(INSTA_FEED).then(r => r.ok ? r.json() : false).then(setFeed, () => setFeed(false)); }, []);
   useEffect(() => {
-    if (!playing) return;
-    const onKey = e => e.key === 'Escape' && setPlaying(null);
+    if (!open) return;
+    const onKey = e => e.key === 'Escape' && setOpen(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playing]);
+  }, [open]);
+  const posts = feed?.posts?.slice(0, 6) || [];
+  const avatar = feed?.profilePictureUrl || LOGO;
 
   return <section className="insta section-pad" id="instagram">
     <Reveal className="insta-copy">
       <Eyebrow>On Instagram</Eyebrow>
       <h2>Smile tips & <em>clinic moments.</em></h2>
-      <p>Quick tips, real smile stories and a peek behind the scenes. Tap any reel to watch.</p>
+      <p>Our latest posts and reels: quick tips, real smile stories and a peek behind the scenes. Tap any post to view.</p>
       <a className="btn btn-glass glass" href={CLINIC.instagram} target="_blank" rel="noreferrer"><Instagram size={19} /> Follow @{CLINIC.igHandle}</a>
     </Reveal>
     <Reveal className="ig-feed glass" delay={.1}>
       <div className="ig-profile">
-        <span className="ig-ring"><img src={LOGO} alt="" /></span>
+        <span className="ig-ring"><img src={avatar} alt="" /></span>
         <div className="ig-meta">
           <b>{CLINIC.igHandle}</b>
-          <div className="ig-stats"><span><b>120</b> posts</span><span><b>4.8K</b> followers</span></div>
+          {feed?.followersCount > 0 && <div className="ig-stats"><span><b>{feed.followersCount.toLocaleString('en-IN')}</b> followers</span></div>}
           <small>Dental clinic · {CLINIC.city}</small>
         </div>
         <a className="ig-follow" href={CLINIC.instagram} target="_blank" rel="noreferrer">Follow</a>
       </div>
-      <div className="ig-grid">
-        {reels.map(r => <button className="ig-tile" key={r.img} onClick={() => setPlaying(r)} aria-label={`Play reel: ${r.caption}`}>
-          <img src={img(r.img, 400)} alt="" loading="lazy" />
-          <span className="ig-play"><Play size={22} fill="currentColor" /></span>
-          <span className="ig-views"><Play size={12} fill="currentColor" /> {r.views}</span>
-        </button>)}
-      </div>
+      {feed === false || (feed && !posts.length)
+        ? <a className="ig-empty" href={CLINIC.instagram} target="_blank" rel="noreferrer"><Instagram size={28} />See our latest posts on Instagram</a>
+        : <div className="ig-grid">
+          {feed === null ? [0, 1, 2, 3, 4, 5].map(i => <span key={i} className="ig-tile" />)
+            : posts.map(p => <button className="ig-tile" key={p.id} onClick={() => setOpen(p)} aria-label={`${p.mediaType === 'VIDEO' ? 'Play reel' : 'View post'}: ${igCaption(p).slice(0, 80) || 'Instagram post'}`}>
+              <img src={p.sizes?.medium?.mediaUrl || p.thumbnailUrl || p.mediaUrl} alt="" loading="lazy" />
+              {p.mediaType === 'VIDEO' && <span className="ig-play"><Play size={22} fill="currentColor" /></span>}
+              {p.likeCount > 0 && <span className="ig-views"><Heart size={13} fill="currentColor" /> {p.likeCount}</span>}
+            </button>)}
+        </div>}
     </Reveal>
-    <AnimatePresence>{playing && <motion.div className="modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPlaying(null)} role="dialog" aria-modal="true" aria-label={playing.caption}>
+    <AnimatePresence>{open && <motion.div className="modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(null)} role="dialog" aria-modal="true" aria-label="Instagram post">
       <motion.div className="modal-card glass" initial={{ scale: .9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: .9, y: 20 }} onClick={e => e.stopPropagation()}>
-        <video src={SAMPLE_VIDEO} poster={img(playing.img, 600)} autoPlay controls playsInline loop />
-        <div className="modal-caption"><span className="ig-ring small"><img src={LOGO} alt="" /></span><div><b>{CLINIC.igHandle}</b><p>{playing.caption}</p></div></div>
-        <button className="modal-close glass round" onClick={() => setPlaying(null)} aria-label="Close video" autoFocus><X /></button>
+        {igVideo(open)
+          ? <video src={open.mediaUrl} poster={open.sizes?.large?.mediaUrl || open.thumbnailUrl} autoPlay controls playsInline loop />
+          : <img className="modal-media" src={open.sizes?.large?.mediaUrl || open.mediaUrl || open.thumbnailUrl} alt={igCaption(open).slice(0, 120) || 'Instagram post'} />}
+        <div className="modal-caption"><span className="ig-ring small"><img src={avatar} alt="" /></span><div><b>{CLINIC.igHandle}</b>{igCaption(open) && <p>{igCaption(open)}</p>}</div></div>
+        <a className="modal-ig" href={open.permalink} target="_blank" rel="noreferrer"><Instagram size={16} /> {open.mediaType === 'VIDEO' && !open.mediaUrl ? 'Watch this reel on Instagram' : 'View on Instagram'}</a>
+        <button className="modal-close glass round" onClick={() => setOpen(null)} aria-label="Close" autoFocus><X /></button>
       </motion.div>
     </motion.div>}</AnimatePresence>
   </section>;
